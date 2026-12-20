@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>HumanTyper</AssemblyName>
+    <RootNamespace>HumanTyper</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>HumanTyper</Product>
+    <Description>Floating window that types text with human-like keystrokes.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HumanTyper.Tests" />
+  </ItemGroup>
+
+</Project>
