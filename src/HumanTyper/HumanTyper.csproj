@@ -8,10 +8,15 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>HumanTyper</AssemblyName>
     <RootNamespace>HumanTyper</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <Product>HumanTyper</Product>
     <Description>Floating window that types text with human-like keystrokes.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="HumanTyper.Tests" />

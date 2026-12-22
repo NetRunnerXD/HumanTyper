@@ -17,8 +17,8 @@ namespace HumanTyper;
 
 public partial class MainWindow : Window
 {
-    private const string IdleHint = "Click into the window you want to type in, then press Ctrl+Alt+T (or Start).";
-    private const string TypingHint = "Typing…  Ctrl+Alt+↑/↓ speed · Ctrl+Alt+P pause · Esc stop";
+    private const string IdleHint = "Click where the text should go, then press Ctrl+Alt+T.";
+    private const string TypingHint = "Typing. Ctrl+Alt+Up and Down change the speed.";
 
     private readonly AppSettings _s;
     private readonly DispatcherTimer _foregroundTimer;
@@ -38,6 +38,9 @@ public partial class MainWindow : Window
     private bool _settingsOpen;
     private double _expandedHeight;
 
+    private const string SampleText = "This is how your typing will sound, with a pause here, and the odd mistake put right. ";
+    private const int PreviewChars = 600;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -47,7 +50,7 @@ public partial class MainWindow : Window
 
         _foregroundTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _foregroundTimer.Tick += (_, _) => TrackForeground();
-        _progressTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _progressTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
         _progressTimer.Tick += (_, _) => UpdateSessionUi();
         _statsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _statsTimer.Tick += (_, _) => { _statsTimer.Stop(); UpdateStats(); };
@@ -144,7 +147,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(title)) return; // taskbar, desktop, popups
 
         _lastTarget = fg;
-        TargetText.Text = "→ " + title;
+        TargetText.Text = "to " + title;
         TargetText.ToolTip = title;
     }
 
@@ -194,7 +197,7 @@ public partial class MainWindow : Window
         {
             for (int sec = _s.CountdownSeconds; sec > 0; sec--)
             {
-                StatusText.Text = $"Starting in {sec}…  click exactly where the text should go.";
+                StatusText.Text = $"Starting in {sec}. Click exactly where the text should go.";
                 await Task.Delay(1000, _countdown.Token);
             }
         }
@@ -233,9 +236,9 @@ public partial class MainWindow : Window
 
         string message = result switch
         {
-            SessionResult.Completed => $"Done — typed {session.NetChars:N0} characters in {Format(session.ActiveTime)} ({session.MeasuredWpm:0} WPM).",
+            SessionResult.Completed => $"Typed {session.NetChars:N0} characters in {Format(session.ActiveTime)}, at {session.MeasuredWpm:0} words per minute.",
             SessionResult.Stopped => $"Stopped after {session.NetChars:N0} of {plan.NetChars:N0} characters.",
-            _ => "Typing failed: " + session.Error + " If the target app runs as administrator, use Settings → Restart as administrator.",
+            _ => "Typing failed: " + session.Error + " If the target app runs as administrator, choose Restart as administrator in Settings.",
         };
         session.Dispose();
         FinishUi(message);
@@ -277,7 +280,7 @@ public partial class MainWindow : Window
         else
         {
             s.Pause();
-            StatusText.Text = "Paused. Press Ctrl+Alt+P or Resume to continue.";
+            StatusText.Text = "Paused. Press Ctrl+Alt+P to resume.";
         }
         UpdateButtons();
     }
@@ -285,7 +288,7 @@ public partial class MainWindow : Window
     private void OnFocusLost()
     {
         if (_session == null) return;
-        StatusText.Text = "Paused — you switched windows. Click back where the cursor was, then press Ctrl+Alt+P (or Resume).";
+        StatusText.Text = "Paused because you switched windows. Click back where the text stopped, then press Ctrl+Alt+P.";
         UpdateButtons();
     }
 
@@ -376,11 +379,11 @@ public partial class MainWindow : Window
     {
         bool busy = _session != null || _countdown != null;
         bool paused = _session?.IsPaused == true;
-        StartButton.IsEnabled = !busy;
+        StartButton.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        RunKeys.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         PauseButton.IsEnabled = _session != null;
         StopButton.IsEnabled = busy;
         PauseLabel.Text = paused ? "Resume" : "Pause";
-        PauseGlyph.Text = paused ? "\uE768" : "\uE769";
         SettingsButton.IsEnabled = !busy;
     }
 
@@ -388,11 +391,10 @@ public partial class MainWindow : Window
     {
         var s = _session;
         if (s == null) return;
-        ProgressBar.Value = s.Progress;
-        string actual = s.MeasuredWpm > 0 ? $" · actual {s.MeasuredWpm:0} WPM" : string.Empty;
-        StatsText.Text = $"{s.NetChars:N0} / {s.Plan.NetChars:N0} chars{actual} · {Format(s.Remaining)} left";
+        Rhythm.Follow(s.Plan, s.Index, s.Progress, _s.Wpm);
+        StatsText.Text = $"{s.NetChars:N0} of {s.Plan.NetChars:N0} characters, {Format(s.Remaining)} left";
         string title = NativeMethods.GetWindowTitle(s.TargetWindow);
-        TargetText.Text = "→ " + (string.IsNullOrEmpty(title) ? "target window" : title);
+        TargetText.Text = "to " + (string.IsNullOrEmpty(title) ? "the chosen window" : title);
     }
 
     private void QueueStats()
@@ -408,12 +410,20 @@ public partial class MainWindow : Window
 
         string text = TypingPlanner.Normalize(InputBox.Text, _s.StripIndentation);
         int chars = TypingPlanner.SplitUnits(text).Count;
-        int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         var estimate = TimeSpan.FromMinutes(chars / 5.0 / Math.Max(1, _s.Wpm));
         StatsText.Text = chars == 0
-            ? "0 characters"
-            : $"{chars:N0} chars · {words:N0} words · ≈ {Format(estimate)} at {_s.Wpm:0} WPM";
-        if (_countdown == null) ProgressBar.Value = 0;
+            ? "The strip above shows a sample of your typing rhythm."
+            : $"{chars:N0} {(chars == 1 ? "character" : "characters")}, about {Format(estimate)} to type";
+        PreviewRhythm(text);
+    }
+
+    /// <summary>Shows the start of a typical run with the current settings.</summary>
+    private void PreviewRhythm(string text)
+    {
+        bool sample = string.IsNullOrWhiteSpace(text);
+        string shown = sample ? string.Concat(SampleText, SampleText, SampleText, SampleText) : text.Length > PreviewChars ? text[..PreviewChars] : text;
+        // A fixed seed keeps the pattern still, so moving a slider shows only what that slider does.
+        Rhythm.Preview(TypingPlanner.Build(shown, _s.ToTypingOptions(), seed: 4), _s.Wpm, sample);
     }
 
     private static string Format(TimeSpan t)
@@ -463,8 +473,8 @@ public partial class MainWindow : Window
         HumanizeText.Text = $"{HumanizeSlider.Value:0}%";
         VariationText.Text = $"±{VariationSlider.Value:0}%";
         TypoText.Text = $"{TypoSlider.Value:0.#}%";
-        StepText.Text = $"{StepSlider.Value:0} WPM";
-        CountdownText.Text = $"{CountdownSlider.Value:0} s";
+        StepText.Text = $"{StepSlider.Value:0} wpm";
+        CountdownText.Text = $"{CountdownSlider.Value:0} sec";
         OpacityText.Text = $"{OpacitySlider.Value:0}%";
     }
 
@@ -484,9 +494,9 @@ public partial class MainWindow : Window
     {
         _settingsOpen = open;
         SettingsPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        InputBox.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        PaperSheet.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         Placeholder.Visibility = !open && string.IsNullOrEmpty(InputBox.Text) ? Visibility.Visible : Visibility.Collapsed;
-        SettingsButton.Content = open ? "\uE70D" : "\uE713";
+        SettingsButton.Content = open ? "\uE72B" : "\uE713";
         SettingsButton.ToolTip = open ? "Back to text" : "Settings";
     }
 
