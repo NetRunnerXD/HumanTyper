@@ -1,0 +1,13 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="enamel">#A9C5BF</color>
+    <color name="ink">#14262A</color>
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/enamel</item>
+        <item name="android:statusBarColor">@color/enamel</item>
+        <item name="android:navigationBarColor">@color/enamel</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+        <item name="android:colorAccent">@color/ink</item>
+        <item name="android:colorControlActivated">@color/ink</item>
+    </style>
+</resources>
